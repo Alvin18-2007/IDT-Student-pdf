@@ -1,0 +1,1833 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocClean AI — PDF Border Remover, Lighting Enhancer & Summarizer</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- PDF.js via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <!-- jsPDF via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar and subtle background grid */
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+
+    .canvas-checkerboard {
+      background-color: #f1f5f9;
+      background-image: 
+        linear-gradient(45deg, #e2e8f0 25%, transparent 25%), 
+        linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #e2e8f0 75%), 
+        linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    /* Custom range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px;
+      background-color: #4f46e5;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      transition: transform 0.1s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand Logo & Name -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+          <i data-lucide="sparkles" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight text-slate-900">DocClean AI</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+              Studio
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 hidden md:block">Smart Border Removal, Lighting Cleanup & AI Summarizer</p>
+        </div>
+      </div>
+
+      <!-- Global Actions -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Load Sample PDF Button -->
+        <button id="btn-load-sample" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+          title="Generates a noisy, dark-bordered scanned document PDF to test border removal and lighting">
+          <i data-lucide="file-plus-2" class="w-4 h-4 text-indigo-600"></i>
+          <span>Try Sample Scan</span>
+        </button>
+
+        <!-- Upload New PDF Button -->
+        <label for="pdf-file-input"
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition cursor-pointer">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>Upload PDF</span>
+        </label>
+        <input id="pdf-file-input" type="file" accept="application/pdf" class="hidden" />
+
+        <!-- Download Cleaned PDF Button -->
+        <button id="btn-export-pdf" type="button" disabled
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-xl shadow-sm transition cursor-pointer">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Export Cleaned PDF</span>
+          <span class="sm:hidden">Export</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 flex flex-col lg:flex-row gap-5">
+
+    <!-- LEFT / CENTER: Document Viewer & Canvas Area -->
+    <section class="flex-1 flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-h-[540px] lg:h-[calc(100vh-104px)]">
+
+      <!-- Viewer Toolbar (Shown when PDF is loaded) -->
+      <div id="viewer-toolbar" class="hidden px-4 py-2.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        
+        <!-- Page Navigation & View Mode -->
+        <div class="flex items-center gap-1.5">
+          <button id="btn-prev-page" type="button" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none transition" title="Previous Page">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <span class="text-xs sm:text-sm font-medium text-slate-700 px-1.5">
+            Page <span id="current-page-num" class="font-bold text-slate-900">1</span> of <span id="total-page-num">1</span>
+          </span>
+          <button id="btn-next-page" type="button" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none transition" title="Next Page">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+
+          <div class="h-4 w-[1px] bg-slate-300 mx-1"></div>
+
+          <!-- Toggle Single vs All Pages Thumbnail Grid -->
+          <button id="btn-toggle-grid" type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-200 transition"
+            title="Switch between Single Page Editor and All Pages Overview">
+            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+            <span id="grid-btn-label">All Pages</span>
+          </button>
+        </div>
+
+        <!-- Center: Hold / Toggle Compare Original -->
+        <div class="flex items-center gap-2">
+          <button id="btn-compare-original" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:bg-amber-200 select-none transition cursor-pointer"
+            title="Press and hold (or click) to inspect the raw original PDF page">
+            <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+            <span id="compare-label">Hold to View Original</span>
+          </button>
+        </div>
+
+        <!-- Right: Zoom Controls -->
+        <div id="zoom-controls" class="flex items-center gap-1">
+          <button id="btn-zoom-out" type="button" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-200 transition" title="Zoom Out">
+            <i data-lucide="zoom-out" class="w-4 h-4"></i>
+          </button>
+          <span id="zoom-level-text" class="text-xs font-medium text-slate-600 w-12 text-center">100%</span>
+          <button id="btn-zoom-in" type="button" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-200 transition" title="Zoom In">
+            <i data-lucide="zoom-in" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-zoom-fit" type="button" class="px-2 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 transition" title="Fit to Viewer">
+            Fit
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Display / Dropzone Container -->
+      <div id="viewer-body" class="flex-1 relative overflow-auto canvas-checkerboard flex items-center justify-center p-4 sm:p-8">
+
+        <!-- Empty State / Drag & Drop Upload Box -->
+        <div id="dropzone-empty"
+          class="max-w-lg w-full bg-white/95 backdrop-blur border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-8 sm:p-10 text-center shadow-sm transition-all cursor-pointer">
+          <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+            <i data-lucide="file-up" class="w-7 h-7"></i>
+          </div>
+          <h2 class="text-lg font-bold text-slate-900 mb-1.5">Upload a PDF to Clean & Summarize</h2>
+          <p class="text-sm text-slate-500 mb-6 leading-relaxed">
+            Drag and drop any scanned or digital PDF here. We’ll automatically strip awkward dark borders, whiten gray backgrounds, and summarize to your exact word count.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <label for="pdf-file-input"
+              class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition cursor-pointer">
+              <i data-lucide="folder-open" class="w-4 h-4"></i>
+              <span>Select PDF File</span>
+            </label>
+            <button id="btn-empty-sample" type="button"
+              class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+              <i data-lucide="wand-2" class="w-4 h-4 text-indigo-600"></i>
+              <span>Load Demo Scanned PDF</span>
+            </button>
+          </div>
+          <p class="text-xs text-slate-400 mt-5">100% client-side image processing • Private & fast</p>
+        </div>
+
+        <!-- Loading Spinner Overlay -->
+        <div id="canvas-loader" class="hidden absolute inset-0 bg-white/80 backdrop-blur-xs z-20 flex flex-col items-center justify-center gap-3">
+          <div class="w-10 h-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+          <p id="loader-text" class="text-sm font-medium text-slate-700">Processing PDF pages...</p>
+        </div>
+
+        <!-- Single Page Interactive Canvas Wrapper -->
+        <div id="single-canvas-wrapper" class="hidden relative shadow-xl rounded-sm overflow-hidden bg-white transition-transform duration-150 origin-top">
+          <!-- Badge showing Original vs Cleaned -->
+          <div id="preview-state-badge"
+            class="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-600/90 text-white shadow backdrop-blur-xs pointer-events-none flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+            <span>Cleaned Preview</span>
+          </div>
+          <canvas id="main-canvas" class="block max-w-full h-auto"></canvas>
+        </div>
+
+        <!-- Multi-Page All-Pages Grid View -->
+        <div id="all-pages-grid" class="hidden w-full h-full overflow-y-auto grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 p-2 self-start">
+          <!-- Thumbnails injected dynamically -->
+        </div>
+      </div>
+
+      <!-- Bottom Status Footer -->
+      <div id="viewer-footer" class="hidden px-4 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2">
+        <div class="flex items-center gap-3">
+          <span id="file-name-display" class="font-medium text-slate-700 truncate max-w-[200px] sm:max-w-xs">document.pdf</span>
+          <span>•</span>
+          <span id="crop-dimensions-display">Dimensions: —</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="extracted-text-status" class="inline-flex items-center gap-1 text-slate-600">
+            <i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-500"></i>
+            <span>Ready</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDEBAR: Controls for Cleanup & AI Summary -->
+    <aside class="w-full lg:w-[410px] xl:w-[440px] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden lg:h-[calc(100vh-104px)]">
+
+      <!-- Sidebar Mode Tabs -->
+      <div class="grid grid-cols-2 p-1.5 bg-slate-100 border-b border-slate-200 gap-1.5">
+        <button id="tab-cleanup" type="button"
+          class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-white text-indigo-600 shadow-xs transition cursor-pointer">
+          <i data-lucide="crop" class="w-4 h-4"></i>
+          <span>Cleanup & Lighting</span>
+        </button>
+        <button id="tab-summary" type="button"
+          class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>AI Summary</span>
+        </button>
+      </div>
+
+      <!-- TAB 1: CLEANUP & LIGHTING CONTROLS -->
+      <div id="panel-cleanup" class="flex-1 overflow-y-auto p-5 space-y-6">
+
+        <!-- Quick Presets Bar -->
+        <div>
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">One-Click Presets</span>
+            <button id="btn-reset-enhancements" type="button" class="text-xs font-medium text-indigo-600 hover:text-indigo-700 cursor-pointer">
+              Reset All
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-preset="magic"
+              class="preset-btn flex flex-col items-center gap-1 p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition cursor-pointer">
+              <i data-lucide="wand-2" class="w-4 h-4"></i>
+              <span>Magic Clean</span>
+            </button>
+            <button type="button" data-preset="bw-scan"
+              class="preset-btn flex flex-col items-center gap-1 p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer">
+              <i data-lucide="contrast" class="w-4 h-4 text-slate-600"></i>
+              <span>Crisp B&W</span>
+            </button>
+            <button type="button" data-preset="original"
+              class="preset-btn flex flex-col items-center gap-1 p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer">
+              <i data-lucide="rotate-ccw" class="w-4 h-4 text-slate-600"></i>
+              <span>No Filters</span>
+            </button>
+          </div>
+        </div>
+
+        <hr class="border-slate-100" />
+
+        <!-- Section A: Border Removal & Cropping -->
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <i data-lucide="scan" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-semibold text-slate-900">Remove Awkward Borders</h3>
+                <p class="text-[11px] text-slate-500">Auto-detects dark scanner margins & excess edge noise</p>
+              </div>
+            </div>
+            <!-- Toggle Switch -->
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input id="toggle-auto-crop" type="checkbox" checked class="sr-only peer" />
+              <div class="w-10 h-5.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-indigo-600"></div>
+            </label>
+          </div>
+
+          <!-- Auto-Crop Padding & Sensitivity -->
+          <div id="auto-crop-options" class="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-700">Clean Margin Padding</span>
+                <span id="val-padding" class="font-semibold text-indigo-600">16 px</span>
+              </div>
+              <input id="slider-padding" type="range" min="0" max="60" value="16" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-700">Border Detection Sensitivity</span>
+                <span id="val-sensitivity" class="font-semibold text-indigo-600">Medium</span>
+              </div>
+              <input id="slider-sensitivity" type="range" min="1" max="3" step="1" value="2" class="w-full" />
+            </div>
+          </div>
+
+          <!-- Manual Fine-Tune Trim Sliders -->
+          <details class="group">
+            <summary class="flex items-center justify-between text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer select-none py-1">
+              <span>Manual Edge Trim Fine-Tuning (%)</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 transition-transform group-open:rotate-180"></i>
+            </summary>
+            <div class="grid grid-cols-2 gap-3 pt-2.5">
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+                  <span>Top Trim</span>
+                  <span id="val-trim-top">0%</span>
+                </div>
+                <input id="slider-trim-top" type="range" min="0" max="25" value="0" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+                  <span>Bottom Trim</span>
+                  <span id="val-trim-bottom">0%</span>
+                </div>
+                <input id="slider-trim-bottom" type="range" min="0" max="25" value="0" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+                  <span>Left Trim</span>
+                  <span id="val-trim-left">0%</span>
+                </div>
+                <input id="slider-trim-left" type="range" min="0" max="25" value="0" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+                  <span>Right Trim</span>
+                  <span id="val-trim-right">0%</span>
+                </div>
+                <input id="slider-trim-right" type="range" min="0" max="25" value="0" class="w-full" />
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <hr class="border-slate-100" />
+
+        <!-- Section B: Lighting & Contrast Controls -->
+        <div class="space-y-4">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <i data-lucide="sun" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900">Contrast & Lighting</h3>
+              <p class="text-[11px] text-slate-500">Brighten shadows & sharpen faded text</p>
+            </div>
+          </div>
+
+          <!-- Brightness / Lighting -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700">Brightness / Lighting</span>
+              <span id="val-brightness" class="font-semibold text-indigo-600">+12%</span>
+            </div>
+            <input id="slider-brightness" type="range" min="-50" max="60" value="12" class="w-full" />
+          </div>
+
+          <!-- Contrast -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700">Contrast</span>
+              <span id="val-contrast" class="font-semibold text-indigo-600">+22%</span>
+            </div>
+            <input id="slider-contrast" type="range" min="-50" max="80" value="22" class="w-full" />
+          </div>
+
+          <!-- Background Whitening (Whites Boost) -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700">Background Whitening (Remove Gray)</span>
+              <span id="val-whiten" class="font-semibold text-indigo-600">35%</span>
+            </div>
+            <input id="slider-whiten" type="range" min="0" max="100" value="35" class="w-full" />
+          </div>
+
+          <!-- Adaptive B&W Scan Mode Toggle -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div>
+              <p class="text-xs font-semibold text-slate-800">High-Contrast B&W Scan Mode</p>
+              <p class="text-[11px] text-slate-500">Converts page to pure crisp black & white ink</p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input id="toggle-bw-mode" type="checkbox" class="sr-only peer" />
+              <div class="w-10 h-5.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-indigo-600"></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Apply to All Pages Action -->
+        <div class="pt-2">
+          <div class="p-3 rounded-xl bg-indigo-50/60 border border-indigo-100 flex items-center justify-between gap-2">
+            <span class="text-xs text-indigo-900 font-medium">Settings apply automatically to all pages on export.</span>
+            <button id="btn-export-sidebar" type="button" disabled
+              class="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-semibold transition cursor-pointer">
+              Download PDF
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: AI SUMMARY CONTROLS -->
+      <div id="panel-summary" class="hidden flex-1 overflow-y-auto p-5 flex flex-col gap-5">
+
+        <!-- Word Limit Setting -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <label for="input-word-limit" class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Target Word Limit
+            </label>
+            <div class="flex items-center gap-1.5">
+              <input id="input-word-limit" type="number" min="15" max="1500" value="120"
+                class="w-20 px-2.5 py-1 text-right text-sm font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <span class="text-xs font-medium text-slate-500">words</span>
+            </div>
+          </div>
+
+          <!-- Slider for Word Limit -->
+          <input id="slider-word-limit" type="range" min="20" max="600" step="10" value="120" class="w-full" />
+
+          <!-- Quick Preset Pills -->
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" data-words="50" class="word-preset-btn py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-700 transition cursor-pointer">
+              50w
+            </button>
+            <button type="button" data-words="120" class="word-preset-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer">
+              120w
+            </button>
+            <button type="button" data-words="250" class="word-preset-btn py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-700 transition cursor-pointer">
+              250w
+            </button>
+            <button type="button" data-words="400" class="word-preset-btn py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-700 transition cursor-pointer">
+              400w
+            </button>
+          </div>
+        </div>
+
+        <!-- Summary Style Format -->
+        <div class="space-y-2">
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Summary Format</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-format="paragraph"
+              class="format-btn py-2 px-2 rounded-xl border border-indigo-600 bg-indigo-50 text-indigo-700 text-xs font-semibold transition cursor-pointer">
+              Paragraph
+            </button>
+            <button type="button" data-format="bullets"
+              class="format-btn py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer">
+              Bullet Points
+            </button>
+            <button type="button" data-format="executive"
+              class="format-btn py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer">
+              Executive Brief
+            </button>
+          </div>
+        </div>
+
+        <!-- Page Scope Selector -->
+        <div class="flex items-center justify-between text-xs bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200/80">
+          <span class="font-medium text-slate-700">Summarize Scope:</span>
+          <select id="select-summary-scope" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1 font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="all">All Pages (Entire PDF)</option>
+            <option value="current">Current Page Only</option>
+          </select>
+        </div>
+
+        <!-- Generate Summary CTA -->
+        <button id="btn-generate-summary" type="button" disabled
+          class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition cursor-pointer">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Generate Summary</span>
+        </button>
+
+        <!-- Summary Output Card -->
+        <div class="flex-1 flex flex-col bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden min-h-[220px]">
+          <div class="px-3.5 py-2.5 bg-white border-b border-slate-200 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold text-slate-800">Summary Result</span>
+              <span id="summary-word-badge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                0 words
+              </span>
+            </div>
+            <button id="btn-copy-summary" type="button" disabled
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40 transition cursor-pointer">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Copy</span>
+            </button>
+          </div>
+
+          <div id="summary-output-area" class="p-4 flex-1 overflow-y-auto text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+            <div class="h-full flex flex-col items-center justify-center text-center text-slate-400 py-8">
+              <i data-lucide="align-left" class="w-8 h-8 mb-2 opacity-50"></i>
+              <p class="text-xs max-w-[230px]">Upload a PDF and click <strong>Generate Summary</strong> to create a concise overview within your exact word limit.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Hidden textarea for safe clipboard fallback -->
+  <textarea id="clipboard-helper" class="sr-only" aria-hidden="true"></textarea>
+
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // Configure PDF.js worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    // =========================================================================
+    // APPLICATION STATE
+    // =========================================================================
+    const state = {
+      pdfDoc: null,
+      fileName: 'document.pdf',
+      numPages: 0,
+      currentPage: 1,
+      viewMode: 'single', // 'single' | 'grid'
+      zoom: 1.0,
+      showOriginal: false,
+
+      // Cache of rendered high-res raw canvases per page (1-indexed)
+      rawPageCanvases: {},
+      // Cache of extracted text per page (1-indexed)
+      pageTexts: {},
+
+      // Enhancement Parameters
+      settings: {
+        autoCrop: true,
+        padding: 16,
+        sensitivity: 2, // 1 = gentle, 2 = medium, 3 = aggressive
+        trimTop: 0,
+        trimBottom: 0,
+        trimLeft: 0,
+        trimRight: 0,
+        brightness: 12,
+        contrast: 22,
+        whiten: 35,
+        bwMode: false,
+      },
+
+      // AI Summary Parameters
+      summary: {
+        wordLimit: 120,
+        format: 'paragraph', // 'paragraph' | 'bullets' | 'executive'
+        scope: 'all',
+        lastResult: '',
+        isGenerating: false,
+      }
+    };
+
+    // =========================================================================
+    // DOM REFERENCES
+    // =========================================================================
+    const els = {
+      fileInput: document.getElementById('pdf-file-input'),
+      dropzoneEmpty: document.getElementById('dropzone-empty'),
+      viewerBody: document.getElementById('viewer-body'),
+      viewerToolbar: document.getElementById('viewer-toolbar'),
+      viewerFooter: document.getElementById('viewer-footer'),
+      canvasLoader: document.getElementById('canvas-loader'),
+      loaderText: document.getElementById('loader-text'),
+      singleWrapper: document.getElementById('single-canvas-wrapper'),
+      mainCanvas: document.getElementById('main-canvas'),
+      allPagesGrid: document.getElementById('all-pages-grid'),
+      previewBadge: document.getElementById('preview-state-badge'),
+
+      // Toolbar & Footer info
+      btnPrevPage: document.getElementById('btn-prev-page'),
+      btnNextPage: document.getElementById('btn-next-page'),
+      currentPageNum: document.getElementById('current-page-num'),
+      totalPageNum: document.getElementById('total-page-num'),
+      btnToggleGrid: document.getElementById('btn-toggle-grid'),
+      gridBtnLabel: document.getElementById('grid-btn-label'),
+      btnCompareOriginal: document.getElementById('btn-compare-original'),
+      compareLabel: document.getElementById('compare-label'),
+      btnZoomOut: document.getElementById('btn-zoom-out'),
+      btnZoomIn: document.getElementById('btn-zoom-in'),
+      btnZoomFit: document.getElementById('btn-zoom-fit'),
+      zoomLevelText: document.getElementById('zoom-level-text'),
+      fileNameDisplay: document.getElementById('file-name-display'),
+      cropDimensionsDisplay: document.getElementById('crop-dimensions-display'),
+      extractedTextStatus: document.getElementById('extracted-text-status'),
+
+      // Header & Export Buttons
+      btnLoadSample: document.getElementById('btn-load-sample'),
+      btnEmptySample: document.getElementById('btn-empty-sample'),
+      btnExportPdf: document.getElementById('btn-export-pdf'),
+      btnExportSidebar: document.getElementById('btn-export-sidebar'),
+
+      // Tabs
+      tabCleanup: document.getElementById('tab-cleanup'),
+      tabSummary: document.getElementById('tab-summary'),
+      panelCleanup: document.getElementById('panel-cleanup'),
+      panelSummary: document.getElementById('panel-summary'),
+
+      // Cleanup Controls
+      btnResetEnhancements: document.getElementById('btn-reset-enhancements'),
+      toggleAutoCrop: document.getElementById('toggle-auto-crop'),
+      autoCropOptions: document.getElementById('auto-crop-options'),
+      sliderPadding: document.getElementById('slider-padding'),
+      valPadding: document.getElementById('val-padding'),
+      sliderSensitivity: document.getElementById('slider-sensitivity'),
+      valSensitivity: document.getElementById('val-sensitivity'),
+      sliderTrimTop: document.getElementById('slider-trim-top'),
+      valTrimTop: document.getElementById('val-trim-top'),
+      sliderTrimBottom: document.getElementById('slider-trim-bottom'),
+      valTrimBottom: document.getElementById('val-trim-bottom'),
+      sliderTrimLeft: document.getElementById('slider-trim-left'),
+      valTrimLeft: document.getElementById('val-trim-left'),
+      sliderTrimRight: document.getElementById('slider-trim-right'),
+      valTrimRight: document.getElementById('val-trim-right'),
+      sliderBrightness: document.getElementById('slider-brightness'),
+      valBrightness: document.getElementById('val-brightness'),
+      sliderContrast: document.getElementById('slider-contrast'),
+      valContrast: document.getElementById('val-contrast'),
+      sliderWhiten: document.getElementById('slider-whiten'),
+      valWhiten: document.getElementById('val-whiten'),
+      toggleBwMode: document.getElementById('toggle-bw-mode'),
+
+      // Summary Controls
+      inputWordLimit: document.getElementById('input-word-limit'),
+      sliderWordLimit: document.getElementById('slider-word-limit'),
+      selectSummaryScope: document.getElementById('select-summary-scope'),
+      btnGenerateSummary: document.getElementById('btn-generate-summary'),
+      summaryWordBadge: document.getElementById('summary-word-badge'),
+      btnCopySummary: document.getElementById('btn-copy-summary'),
+      summaryOutputArea: document.getElementById('summary-output-area'),
+    };
+
+    // =========================================================================
+    // UTILITY: TOAST NOTIFICATIONS
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+      };
+      toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // SAMPLE SCANNED PDF GENERATOR (For instant testing without a local file)
+    // =========================================================================
+    async function generateSampleScannedPDF() {
+      showLoader('Generating realistic sample scanned PDF...');
+      try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+
+        // Helper to draw a simulated crooked/noisy scanned page onto an offscreen canvas
+        function createNoisyScanPage(pageNum, title, paragraphs) {
+          const c = document.createElement('canvas');
+          c.width = 1190;
+          c.height = 1684;
+          const ctx = c.getContext('2d');
+
+          // 1. Dark scanner lid background (awkward outer border)
+          ctx.fillStyle = '#262930';
+          ctx.fillRect(0, 0, c.width, c.height);
+
+          // Add subtle scanner noise speckles in outer border
+          for (let i = 0; i < 3500; i++) {
+            const nx = Math.random() * c.width;
+            const ny = Math.random() * c.height;
+            ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.25)';
+            ctx.fillRect(nx, ny, 2, 2);
+          }
+
+          // 2. Uneven inner paper sheet (shifted & slightly shadowed)
+          const marginL = pageNum === 1 ? 115 : 85;
+          const marginT = pageNum === 1 ? 130 : 95;
+          const paperW = c.width - marginL - 75;
+          const paperH = c.height - marginT - 120;
+
+          // Drop shadow under paper
+          ctx.fillStyle = 'rgba(0,0,0,0.55)';
+          ctx.fillRect(marginL + 10, marginT + 12, paperW, paperH);
+
+          // Dingy, unevenly lit gray-yellowish paper background
+          const grad = ctx.createLinearGradient(marginL, marginT, marginL + paperW, marginT + paperH);
+          grad.addColorStop(0, '#d5d3cb');
+          grad.addColorStop(0.5, '#e2e0d8');
+          grad.addColorStop(1, '#c9c6bd');
+          ctx.fillStyle = grad;
+          ctx.fillRect(marginL, marginT, paperW, paperH);
+
+          // Inner crease shadow along left binding edge
+          const spineGrad = ctx.createLinearGradient(marginL, 0, marginL + 55, 0);
+          spineGrad.addColorStop(0, 'rgba(40,40,40,0.35)');
+          spineGrad.addColorStop(1, 'rgba(40,40,40,0)');
+          ctx.fillStyle = spineGrad;
+          ctx.fillRect(marginL, marginT, 55, paperH);
+
+          // 3. Document Text Content (slightly low-contrast charcoal)
+          ctx.fillStyle = '#2d2f34';
+          ctx.font = 'bold 38px Georgia, serif';
+          ctx.fillText(title, marginL + 75, marginT + 105);
+
+          ctx.fillStyle = '#4b4e54';
+          ctx.font = '20px Arial, sans-serif';
+          ctx.fillText(`ARCHIVAL SCAN RECORD #2026-0${pageNum}  |  CONFIDENTIAL BRIEFING`, marginL + 75, marginT + 145);
+
+          ctx.strokeStyle = '#5a5d64';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(marginL + 75, marginT + 165);
+          ctx.lineTo(marginL + paperW - 75, marginT + 165);
+          ctx.stroke();
+
+          ctx.font = '25px Georgia, serif';
+          ctx.fillStyle = '#2b2d30';
+          let cursorY = marginT + 225;
+
+          paragraphs.forEach(p => {
+            const words = p.split(' ');
+            let line = '';
+            const maxLineW = paperW - 150;
+            for (let w of words) {
+              const test = line + w + ' ';
+              if (ctx.measureText(test).width > maxLineW) {
+                ctx.fillText(line, marginL + 75, cursorY);
+                line = w + ' ';
+                cursorY += 38;
+              } else {
+                line = test;
+              }
+            }
+            ctx.fillText(line, marginL + 75, cursorY);
+            cursorY += 62;
+          });
+
+          return c.toDataURL('image/jpeg', 0.92);
+        }
+
+        const page1Img = createNoisyScanPage(
+          1,
+          'Quarterly Renewable Grid Transition Report',
+          [
+            'Executive Overview: Over the past twelve months, utility-scale solar and battery storage deployments increased by 38% across regional power grids. Modernizing legacy transmission corridors remains the single highest-leverage investment for reducing peak congestion and stabilizing wholesale electricity costs.',
+            'Key Infrastructure Findings: Automated grid-forming inverters have demonstrated strong resilience during extreme weather events. Pilot substations equipped with real-time dynamic line rating sensors unlocked an additional 18% capacity on existing high-voltage lines without requiring new land permits.',
+            'Financial Outlook: Capital expenditure per megawatt-hour of lithium-iron-phosphate storage fell by 21% year-over-year, enabling industrial microgrids to achieve payback periods under four years.'
+          ]
+        );
+
+        const page2Img = createNoisyScanPage(
+          2,
+          'Policy Recommendations & Implementation Roadmap',
+          [
+            'Streamlined Interconnection: Regulatory bodies should adopt batched cluster studies and standardized automated screening for distributed energy resources under 20 megawatts to clear multi-year interconnection queues.',
+            'Workforce & Supply Chain Resilience: Domestic transformer manufacturing incentives and technical apprenticeship programs are essential to prevent hardware bottlenecks between 2026 and 2030.',
+            'Conclusion: Coordinated investment in storage, smart grid telemetry, and permitting reform will deliver cleaner, lower-cost, and more reliable power to both residential and industrial consumers.'
+          ]
+        );
+
+        doc.addImage(page1Img, 'JPEG', 0, 0, pageW, pageH);
+        doc.addPage();
+        doc.addImage(page2Img, 'JPEG', 0, 0, pageW, pageH);
+
+        const arrayBuffer = doc.output('arraybuffer');
+        await loadPDFData(arrayBuffer, 'Sample_Noisy_Scan_Report.pdf');
+        showToast('Loaded sample scanned PDF with dark borders & low contrast!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to generate sample PDF.', 'error');
+      } finally {
+        hideLoader();
+      }
+    }
+
+    // =========================================================================
+    // PDF LOADING & PAGE RENDERING (PDF.js)
+    // =========================================================================
+    async function loadPDFData(arrayBuffer, fileName) {
+      showLoader('Loading & rendering PDF pages...');
+      try {
+        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+        const pdf = await loadingTask.promise;
+
+        state.pdfDoc = pdf;
+        state.fileName = fileName;
+        state.numPages = pdf.numPages;
+        state.currentPage = 1;
+        state.rawPageCanvases = {};
+        state.pageTexts = {};
+        state.summary.lastResult = '';
+
+        // Update UI visibility
+        els.dropzoneEmpty.classList.add('hidden');
+        els.viewerToolbar.classList.remove('hidden');
+        els.viewerFooter.classList.remove('hidden');
+        els.singleWrapper.classList.remove('hidden');
+        els.fileNameDisplay.textContent = fileName;
+        els.totalPageNum.textContent = pdf.numPages;
+
+        // Enable action buttons
+        els.btnExportPdf.disabled = false;
+        els.btnExportSidebar.disabled = false;
+        els.btnGenerateSummary.disabled = false;
+
+        // Reset summary box placeholder
+        els.summaryWordBadge.classList.add('hidden');
+        els.btnCopySummary.disabled = true;
+        els.summaryOutputArea.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center text-slate-400 py-8">
+            <i data-lucide="sparkles" class="w-7 h-7 mb-2 text-indigo-400"></i>
+            <p class="text-xs max-w-[240px] text-slate-500">PDF loaded (${pdf.numPages} page${pdf.numPages > 1 ? 's' : ''}). Choose your word limit and click <strong>Generate Summary</strong>.</p>
+          </div>
+        `;
+        lucide.createIcons();
+
+        // Render first page immediately & extract text across all pages in background
+        await renderCurrentView();
+        extractAllPagesText();
+      } catch (error) {
+        console.error('Error loading PDF:', error);
+        showToast('Could not read PDF file. Please try another document.', 'error');
+      } finally {
+        hideLoader();
+      }
+    }
+
+    /**
+     * Renders a PDF page at high resolution (scale 2.0) onto a cached raw canvas.
+     */
+    async function getRawPageCanvas(pageNum) {
+      if (state.rawPageCanvases[pageNum]) {
+        return state.rawPageCanvases[pageNum];
+      }
+      const page = await state.pdfDoc.getPage(pageNum);
+      const scale = 2.0; // High resolution for crisp text & accurate border detection
+      const viewport = page.getViewport({ scale });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      state.rawPageCanvases[pageNum] = canvas;
+      return canvas;
+    }
+
+    /**
+     * Extracts text content from all pages using PDF.js.
+     */
+    async function extractAllPagesText() {
+      if (!state.pdfDoc) return;
+      els.extractedTextStatus.innerHTML = `
+        <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-indigo-500"></i>
+        <span>Extracting text...</span>
+      `;
+      lucide.createIcons();
+
+      let totalChars = 0;
+      for (let i = 1; i <= state.numPages; i++) {
+        try {
+          const page = await state.pdfDoc.getPage(i);
+          const content = await page.getTextContent();
+          const text = content.items.map(item => item.str).join(' ').replace(/\s+/g, ' ').trim();
+          state.pageTexts[i] = text;
+          totalChars += text.length;
+        } catch (e) {
+          state.pageTexts[i] = '';
+        }
+      }
+
+      if (totalChars > 30) {
+        els.extractedTextStatus.innerHTML = `
+          <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600"></i>
+          <span>Text extracted (${totalChars.toLocaleString()} chars)</span>
+        `;
+      } else {
+        els.extractedTextStatus.innerHTML = `
+          <i data-lucide="scan-line" class="w-3.5 h-3.5 text-amber-600"></i>
+          <span>Image/Scanned PDF (Vision AI ready)</span>
+        `;
+      }
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // IMAGE PROCESSING ENGINE: AUTO-BORDER REMOVAL + LIGHTING/CONTRAST
+    // =========================================================================
+
+    /**
+     * Scans a raw page canvas to find the true content bounding box,
+     * stripping dark scanner borders, shadows, and excessive outer margins.
+     */
+    function detectContentBoundingBox(rawCanvas, sensitivity) {
+      const w = rawCanvas.width;
+      const h = rawCanvas.height;
+      const ctx = rawCanvas.getContext('2d', { willReadFrequently: true });
+      const imgData = ctx.getImageData(0, 0, w, h).data;
+
+      // Step 1: Sample the center region of the document to understand the "paper background" luminance
+      const centerX1 = Math.floor(w * 0.25);
+      const centerX2 = Math.floor(w * 0.75);
+      const centerY1 = Math.floor(h * 0.25);
+      const centerY2 = Math.floor(h * 0.75);
+
+      let lumSum = 0;
+      let lumCount = 0;
+      const step = 6;
+      for (let y = centerY1; y < centerY2; y += step) {
+        for (let x = centerX1; x < centerX2; x += step) {
+          const idx = (y * w + x) * 4;
+          const lum = 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+          lumSum += lum;
+          lumCount++;
+        }
+      }
+      const avgPaperLum = lumCount > 0 ? lumSum / lumCount : 235;
+
+      // Thresholds based on sensitivity (1 = gentle, 2 = medium, 3 = aggressive)
+      const darkBorderThreshold = sensitivity === 1 ? 85 : sensitivity === 2 ? 125 : 155;
+      const paperDiffThreshold = sensitivity === 1 ? 45 : sensitivity === 2 ? 32 : 22;
+
+      // Helper: determines if a row has actual document content (and isn't a solid dark scanner border or blank edge)
+      function isContentRow(y) {
+        let darkBorderPixels = 0;
+        let inkPixels = 0;
+        let paperPixels = 0;
+        let sampled = 0;
+
+        for (let x = Math.floor(w * 0.04); x < Math.floor(w * 0.96); x += 4) {
+          const idx = (y * w + x) * 4;
+          const lum = 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+          sampled++;
+
+          if (lum < darkBorderThreshold && avgPaperLum > 160) {
+            darkBorderPixels++;
+          } else if (Math.abs(lum - avgPaperLum) > paperDiffThreshold) {
+            inkPixels++;
+          } else {
+            paperPixels++;
+          }
+        }
+
+        // If > 35% of the row is dark scanner lid background, it's an awkward border row
+        if (darkBorderPixels / sampled > 0.35) return false;
+        // If there is actual text/graphics (between 0.6% and 75% ink), it's a valid content row
+        const inkRatio = inkPixels / sampled;
+        return inkRatio > 0.006 && inkRatio < 0.85;
+      }
+
+      // Helper: determines if a column has actual document content
+      function isContentCol(x, topY, bottomY) {
+        let darkBorderPixels = 0;
+        let inkPixels = 0;
+        let sampled = 0;
+
+        for (let y = topY; y <= bottomY; y += 4) {
+          const idx = (y * w + x) * 4;
+          const lum = 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+          sampled++;
+
+          if (lum < darkBorderThreshold && avgPaperLum > 160) {
+            darkBorderPixels++;
+          } else if (Math.abs(lum - avgPaperLum) > paperDiffThreshold) {
+            inkPixels++;
+          }
+        }
+
+        if (sampled === 0) return false;
+        if (darkBorderPixels / sampled > 0.35) return false;
+        const inkRatio = inkPixels / sampled;
+        return inkRatio > 0.005 && inkRatio < 0.85;
+      }
+
+      // Scan Top -> Down
+      let top = 0;
+      for (let y = 0; y < h * 0.45; y += 2) {
+        if (isContentRow(y)) {
+          top = y;
+          break;
+        }
+      }
+
+      // Scan Bottom -> Up
+      let bottom = h - 1;
+      for (let y = h - 1; y > h * 0.55; y -= 2) {
+        if (isContentRow(y)) {
+          bottom = y;
+          break;
+        }
+      }
+
+      // Scan Left -> Right
+      let left = 0;
+      for (let x = 0; x < w * 0.45; x += 2) {
+        if (isContentCol(x, top, bottom)) {
+          left = x;
+          break;
+        }
+      }
+
+      // Scan Right -> Left
+      let right = w - 1;
+      for (let x = w - 1; x > w * 0.55; x -= 2) {
+        if (isContentCol(x, top, bottom)) {
+          right = x;
+          break;
+        }
+      }
+
+      // Safety fallback: ensure crop isn't unreasonably tiny
+      if (right - left < w * 0.25 || bottom - top < h * 0.25) {
+        return { x: 0, y: 0, width: w, height: h };
+      }
+
+      return {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top
+      };
+    }
+
+    /**
+     * Produces a cleaned, cropped, and contrast/lighting-adjusted canvas from a raw page canvas.
+     */
+    function processPageCanvas(rawCanvas) {
+      const s = state.settings;
+      const rawW = rawCanvas.width;
+      const rawH = rawCanvas.height;
+
+      // 1. Determine Crop Rectangle
+      let cropX = 0;
+      let cropY = 0;
+      let cropW = rawW;
+      let cropH = rawH;
+
+      if (s.autoCrop) {
+        const box = detectContentBoundingBox(rawCanvas, s.sensitivity);
+        cropX = box.x;
+        cropY = box.y;
+        cropW = box.width;
+        cropH = box.height;
+      }
+
+      // Apply manual percentage trims on top of auto-crop (or full image)
+      const trimL = Math.floor(cropW * (s.trimLeft / 100));
+      const trimR = Math.floor(cropW * (s.trimRight / 100));
+      const trimT = Math.floor(cropH * (s.trimTop / 100));
+      const trimB = Math.floor(cropH * (s.trimBottom / 100));
+
+      cropX = Math.min(rawW - 20, cropX + trimL);
+      cropY = Math.min(rawH - 20, cropY + trimT);
+      cropW = Math.max(20, cropW - trimL - trimR);
+      cropH = Math.max(20, cropH - trimT - trimB);
+
+      // 2. Output Canvas with clean white margin padding
+      const pad = s.autoCrop ? s.padding * 2 : 0; // scaled for 2.0x render resolution
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = cropW + pad * 2;
+      outCanvas.height = cropH + pad * 2;
+
+      const outCtx = outCanvas.getContext('2d', { willReadFrequently: true });
+      // Fill clean white margin frame
+      outCtx.fillStyle = '#ffffff';
+      outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+      // Draw cropped region into center of padded canvas
+      outCtx.drawImage(rawCanvas, cropX, cropY, cropW, cropH, pad, pad, cropW, cropH);
+
+      // 3. Pixel-Level Lighting, Contrast, Background Whitening & B&W Scan Mode
+      const hasColorAdjustments =
+        s.brightness !== 0 || s.contrast !== 0 || s.whiten > 0 || s.bwMode;
+
+      if (hasColorAdjustments) {
+        const imageData = outCtx.getImageData(0, 0, outCanvas.width, outCanvas.height);
+        const data = imageData.data;
+
+        const brightnessOffset = (s.brightness / 100) * 255;
+        const contrastFactor = (259 * (s.contrast * 2.2 + 255)) / (255 * (259 - s.contrast * 2.2));
+        // White point cutoff: pixels brighter than whiteThreshold get pushed smoothly to pure 255 white
+        const whiteThreshold = 255 - (s.whiten / 100) * 95;
+
+        for (let i = 0; i < data.length; i += 4) {
+          let r = data[i];
+          let g = data[i + 1];
+          let b = data[i + 2];
+
+          // Apply brightness & contrast
+          r = contrastFactor * (r + brightnessOffset - 128) + 128;
+          g = contrastFactor * (g + brightnessOffset - 128) + 128;
+          b = contrastFactor * (b + brightnessOffset - 128) + 128;
+
+          // Clamp
+          r = r < 0 ? 0 : r > 255 ? 255 : r;
+          g = g < 0 ? 0 : g > 255 ? 255 : g;
+          b = b < 0 ? 0 : b > 255 ? 255 : b;
+
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+          if (s.bwMode) {
+            // High-Contrast Adaptive Document Scan B&W
+            const bwThreshold = whiteThreshold - 25;
+            if (lum >= bwThreshold) {
+              r = g = b = 255;
+            } else {
+              // Darken ink crispness
+              const ink = Math.max(0, lum * 0.45);
+              r = g = b = ink;
+            }
+          } else if (s.whiten > 0) {
+            // Smooth Background Whitening (eliminates gray paper tint while preserving anti-aliased text edges)
+            if (lum >= whiteThreshold) {
+              r = g = b = 255;
+            } else if (lum > whiteThreshold - 35) {
+              const t = (lum - (whiteThreshold - 35)) / 35;
+              const smooth = t * t * (3 - 2 * t);
+              r = r + (255 - r) * smooth;
+              g = g + (255 - g) * smooth;
+              b = b + (255 - b) * smooth;
+            }
+          }
+
+          data[i] = r;
+          data[i + 1] = g;
+          data[i + 2] = b;
+        }
+
+        outCtx.putImageData(imageData, 0, 0);
+      }
+
+      return outCanvas;
+    }
+
+    // =========================================================================
+    // VIEWPORT & CANVAS DISPLAY RENDERING
+    // =========================================================================
+    async function renderCurrentView() {
+      if (!state.pdfDoc) return;
+
+      // Update pagination controls
+      els.currentPageNum.textContent = state.currentPage;
+      els.btnPrevPage.disabled = state.currentPage <= 1;
+      els.btnNextPage.disabled = state.currentPage >= state.numPages;
+
+      if (state.viewMode === 'single') {
+        els.singleWrapper.classList.remove('hidden');
+        els.allPagesGrid.classList.add('hidden');
+        els.zoomControls.classList.remove('hidden');
+
+        const rawCanvas = await getRawPageCanvas(state.currentPage);
+        const displayCanvas = state.showOriginal ? rawCanvas : processPageCanvas(rawCanvas);
+
+        els.mainCanvas.width = displayCanvas.width;
+        els.mainCanvas.height = displayCanvas.height;
+        const ctx = els.mainCanvas.getContext('2d');
+        ctx.drawImage(displayCanvas, 0, 0);
+
+        // Apply zoom width
+        const baseDisplayWidth = Math.min(760, els.viewerBody.clientWidth - 64);
+        els.mainCanvas.style.width = `${Math.round(baseDisplayWidth * state.zoom)}px`;
+        els.zoomLevelText.textContent = `${Math.round(state.zoom * 100)}%`;
+
+        // Update badge
+        if (state.showOriginal) {
+          els.previewBadge.className = 'absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-600/95 text-white shadow pointer-events-none flex items-center gap-1.5';
+          els.previewBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-white"></span><span>Original Raw PDF</span>`;
+        } else {
+          els.previewBadge.className = 'absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-600/95 text-white shadow pointer-events-none flex items-center gap-1.5';
+          els.previewBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-white"></span><span>Cleaned Preview</span>`;
+        }
+
+        els.cropDimensionsDisplay.textContent = `Output: ${displayCanvas.width} × ${displayCanvas.height}px`;
+      } else {
+        // Multi-page Grid View
+        els.singleWrapper.classList.add('hidden');
+        els.allPagesGrid.classList.remove('hidden');
+        els.zoomControls.classList.add('hidden');
+
+        els.allPagesGrid.innerHTML = '';
+        for (let p = 1; p <= state.numPages; p++) {
+          const rawCanvas = await getRawPageCanvas(p);
+          const processed = state.showOriginal ? rawCanvas : processPageCanvas(rawCanvas);
+
+          const card = document.createElement('div');
+          card.className = `group bg-white rounded-xl border-2 ${p === state.currentPage ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-slate-200 hover:border-indigo-300'} p-3 shadow-xs flex flex-col items-center gap-2 cursor-pointer transition`;
+          card.onclick = () => {
+            state.currentPage = p;
+            state.viewMode = 'single';
+            els.gridBtnLabel.textContent = 'All Pages';
+            renderCurrentView();
+          };
+
+          const thumb = document.createElement('canvas');
+          thumb.width = processed.width;
+          thumb.height = processed.height;
+          thumb.className = 'w-full h-auto rounded border border-slate-100 shadow-2xs';
+          thumb.getContext('2d').drawImage(processed, 0, 0);
+
+          const label = document.createElement('div');
+          label.className = 'w-full flex items-center justify-between text-xs font-medium text-slate-600 pt-1';
+          label.innerHTML = `<span>Page ${p}</span><span class="text-indigo-600 opacity-0 group-hover:opacity-100 transition">Edit Page →</span>`;
+
+          card.appendChild(thumb);
+          card.appendChild(label);
+          els.allPagesGrid.appendChild(card);
+        }
+      }
+    }
+
+    // Debounced live re-render when sliders move
+    let renderTimeout = null;
+    function scheduleRender() {
+      clearTimeout(renderTimeout);
+      renderTimeout = setTimeout(() => {
+        renderCurrentView();
+      }, 40);
+    }
+
+    // =========================================================================
+    // EXPORT CLEANED PDF (jsPDF)
+    // =========================================================================
+    async function exportCleanedPDF() {
+      if (!state.pdfDoc) return;
+      showLoader('Building cleaned high-resolution PDF...');
+      try {
+        const { jsPDF } = window.jspdf;
+        let doc = null;
+
+        for (let p = 1; p <= state.numPages; p++) {
+          els.loaderText.textContent = `Cleaning & encoding page ${p} of ${state.numPages}...`;
+          const rawCanvas = await getRawPageCanvas(p);
+          const cleanedCanvas = processPageCanvas(rawCanvas);
+
+          const imgData = cleanedCanvas.toDataURL('image/jpeg', 0.92);
+          const orientation = cleanedCanvas.width > cleanedCanvas.height ? 'landscape' : 'portrait';
+
+          // Convert pixels to points (72 dpi standard)
+          const pdfW = cleanedCanvas.width * 0.75;
+          const pdfH = cleanedCanvas.height * 0.75;
+
+          if (p === 1) {
+            doc = new jsPDF({
+              orientation,
+              unit: 'pt',
+              format: [pdfW, pdfH]
+            });
+          } else {
+            doc.addPage([pdfW, pdfH], orientation);
+          }
+
+          doc.addImage(imgData, 'JPEG', 0, 0, pdfW, pdfH);
+        }
+
+        const baseName = state.fileName.replace(/\.pdf$/i, '');
+        doc.save(`${baseName}_cleaned.pdf`);
+        showToast('Cleaned PDF downloaded successfully!', 'success');
+      } catch (err) {
+        console.error('Export error:', err);
+        showToast('Failed to export PDF.', 'error');
+      } finally {
+        hideLoader();
+      }
+    }
+
+    // =========================================================================
+    // AI SUMMARY GENERATION (GEMINI API WITH EXPONENTIAL BACKOFF)
+    // =========================================================================
+    async function fetchWithRetry(url, options, maxRetries = 4) {
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(url, options);
+          if (!response.ok) {
+            if (response.status === 429 || response.status >= 500) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const errBody = await response.text();
+            throw new Error(`API Error ${response.status}: ${errBody}`);
+          }
+          return await response.json();
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+          await new Promise(res => setTimeout(res, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    async function generateAISummary() {
+      if (!state.pdfDoc || state.summary.isGenerating) return;
+
+      const wordLimit = Math.max(15, Math.min(1500, parseInt(els.inputWordLimit.value, 10) || 120));
+      const format = state.summary.format;
+      const scope = els.selectSummaryScope.value;
+
+      state.summary.isGenerating = true;
+      els.btnGenerateSummary.disabled = true;
+      els.btnGenerateSummary.innerHTML = `
+        <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+        <span>Summarizing (~${wordLimit} words)...</span>
+      `;
+      lucide.createIcons();
+
+      try {
+        // Gather text based on scope
+        let combinedText = '';
+        if (scope === 'current') {
+          combinedText = state.pageTexts[state.currentPage] || '';
+        } else {
+          for (let i = 1; i <= state.numPages; i++) {
+            if (state.pageTexts[i]) {
+              combinedText += `\n--- Page ${i} ---\n${state.pageTexts[i]}`;
+            }
+          }
+        }
+        combinedText = combinedText.trim();
+
+        const formatInstructions = {
+          paragraph: 'Write the summary as cohesive, well-structured prose paragraph(s).',
+          bullets: 'Format the summary as clear, concise bullet points highlighting the core takeaways.',
+          executive: 'Format as an Executive Brief with a 1-sentence core thesis followed by concise key takeaways.'
+        };
+
+        const systemPrompt = `You are an expert document analyst and editor. Your task is to summarize the provided document accurately while strictly respecting the user's target word limit of ${wordLimit} words. Stay within +/- 8% of ${wordLimit} words—never exceed ${wordLimit} words. ${formatInstructions[format]} Output only the summary text without meta-commentary or word count labels.`;
+
+        const parts = [];
+
+        if (combinedText.length >= 40) {
+          // Standard text-based summarization
+          const truncatedText = combinedText.slice(0, 45000);
+          parts.push({
+            text: `Summarize the following PDF content in at most ${wordLimit} words:\n\n${truncatedText}`
+          });
+        } else {
+          // Multimodal fallback: Scanned image-only PDF with no embedded text layer!
+          // Pass up to 4 cleaned page images directly to Gemini so it can read & summarize the scan!
+          parts.push({
+            text: `This PDF consists of scanned document images without an embedded text layer. Read the text visible in these document page images and write an accurate summary in at most ${wordLimit} words.`
+          });
+
+          const pagesToSend = scope === 'current'
+            ? [state.currentPage]
+            : Array.from({ length: Math.min(4, state.numPages) }, (_, idx) => idx + 1);
+
+          for (const pNum of pagesToSend) {
+            const rawCanvas = await getRawPageCanvas(pNum);
+            const cleanedCanvas = processPageCanvas(rawCanvas);
+            const dataUrl = cleanedCanvas.toDataURL('image/jpeg', 0.82);
+            const base64Data = dataUrl.split(',')[1];
+            parts.push({
+              inlineData: {
+                mimeType: 'image/jpeg',
+                data: base64Data
+              }
+            });
+          }
+        }
+
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        const payload = {
+          contents: [{ role: 'user', parts }],
+          systemInstruction: {
+            parts: [{ text: systemPrompt }]
+          }
+        };
+
+        const result = await fetchWithRetry(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const summaryText = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (!summaryText) {
+          throw new Error('Empty response received from Gemini.');
+        }
+
+        state.summary.lastResult = summaryText;
+        const actualWords = summaryText.split(/\s+/).filter(Boolean).length;
+
+        els.summaryOutputArea.textContent = summaryText;
+        els.summaryWordBadge.textContent = `${actualWords} / ${wordLimit} words`;
+        els.summaryWordBadge.classList.remove('hidden');
+        els.btnCopySummary.disabled = false;
+        showToast(`Summary generated (${actualWords} words)!`, 'success');
+      } catch (err) {
+        console.error('Summary error:', err);
+        els.summaryOutputArea.innerHTML = `
+          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+            <strong>Summary failed:</strong> Could not reach the AI service right now. Please try again in a moment.
+          </div>
+        `;
+        showToast('Failed to generate summary.', 'error');
+      } finally {
+        state.summary.isGenerating = false;
+        els.btnGenerateSummary.disabled = false;
+        els.btnGenerateSummary.innerHTML = `
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Generate Summary</span>
+        `;
+        lucide.createIcons();
+      }
+    }
+
+    // =========================================================================
+    // UI SYNC HELPERS & EVENT LISTENERS
+    // =========================================================================
+    function showLoader(text) {
+      els.loaderText.textContent = text;
+      els.canvasLoader.classList.remove('hidden');
+    }
+
+    function hideLoader() {
+      els.canvasLoader.classList.add('hidden');
+    }
+
+    function syncControlValuesToUI() {
+      const s = state.settings;
+      els.toggleAutoCrop.checked = s.autoCrop;
+      els.autoCropOptions.classList.toggle('opacity-50', !s.autoCrop);
+      els.autoCropOptions.classList.toggle('pointer-events-none', !s.autoCrop);
+
+      els.sliderPadding.value = s.padding;
+      els.valPadding.textContent = `${s.padding} px`;
+
+      els.sliderSensitivity.value = s.sensitivity;
+      els.valSensitivity.textContent = s.sensitivity === 1 ? 'Gentle' : s.sensitivity === 2 ? 'Medium' : 'Aggressive';
+
+      els.sliderTrimTop.value = s.trimTop;
+      els.valTrimTop.textContent = `${s.trimTop}%`;
+      els.sliderTrimBottom.value = s.trimBottom;
+      els.valTrimBottom.textContent = `${s.trimBottom}%`;
+      els.sliderTrimLeft.value = s.trimLeft;
+      els.valTrimLeft.textContent = `${s.trimLeft}%`;
+      els.sliderTrimRight.value = s.trimRight;
+      els.valTrimRight.textContent = `${s.trimRight}%`;
+
+      els.sliderBrightness.value = s.brightness;
+      els.valBrightness.textContent = `${s.brightness >= 0 ? '+' : ''}${s.brightness}%`;
+
+      els.sliderContrast.value = s.contrast;
+      els.valContrast.textContent = `${s.contrast >= 0 ? '+' : ''}${s.contrast}%`;
+
+      els.sliderWhiten.value = s.whiten;
+      els.valWhiten.textContent = `${s.whiten}%`;
+
+      els.toggleBwMode.checked = s.bwMode;
+    }
+
+    // File Input Upload
+    els.fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        showToast('Please upload a valid PDF file.', 'error');
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      await loadPDFData(buffer, file.name);
+      e.target.value = '';
+    });
+
+    // Drag & Drop Support across the entire viewer
+    ['dragenter', 'dragover'].forEach(evtName => {
+      els.viewerBody.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.dropzoneEmpty.classList.add('border-indigo-500', 'bg-indigo-50/40');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evtName => {
+      els.viewerBody.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        els.dropzoneEmpty.classList.remove('border-indigo-500', 'bg-indigo-50/40');
+      });
+    });
+
+    els.viewerBody.addEventListener('drop', async (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        showToast('Only PDF files are supported.', 'error');
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      await loadPDFData(buffer, file.name);
+    });
+
+    // Sample PDF buttons
+    els.btnLoadSample.addEventListener('click', generateSampleScannedPDF);
+    els.btnEmptySample.addEventListener('click', generateSampleScannedPDF);
+
+    // Export PDF buttons
+    els.btnExportPdf.addEventListener('click', exportCleanedPDF);
+    els.btnExportSidebar.addEventListener('click', exportCleanedPDF);
+
+    // Pagination & View Mode
+    els.btnPrevPage.addEventListener('click', () => {
+      if (state.currentPage > 1) {
+        state.currentPage--;
+        renderCurrentView();
+      }
+    });
+
+    els.btnNextPage.addEventListener('click', () => {
+      if (state.currentPage < state.numPages) {
+        state.currentPage++;
+        renderCurrentView();
+      }
+    });
+
+    els.btnToggleGrid.addEventListener('click', () => {
+      state.viewMode = state.viewMode === 'single' ? 'grid' : 'single';
+      els.gridBtnLabel.textContent = state.viewMode === 'single' ? 'All Pages' : 'Single Page';
+      renderCurrentView();
+    });
+
+    // Zoom Controls
+    els.btnZoomIn.addEventListener('click', () => {
+      state.zoom = Math.min(2.2, +(state.zoom + 0.15).toFixed(2));
+      renderCurrentView();
+    });
+    els.btnZoomOut.addEventListener('click', () => {
+      state.zoom = Math.max(0.5, +(state.zoom - 0.15).toFixed(2));
+      renderCurrentView();
+    });
+    els.btnZoomFit.addEventListener('click', () => {
+      state.zoom = 1.0;
+      renderCurrentView();
+    });
+
+    // Hold to Compare Original (Mouse & Touch)
+    const startCompare = (e) => {
+      e.preventDefault();
+      if (!state.pdfDoc) return;
+      state.showOriginal = true;
+      els.compareLabel.textContent = 'Viewing Original...';
+      renderCurrentView();
+    };
+    const endCompare = () => {
+      if (!state.showOriginal) return;
+      state.showOriginal = false;
+      els.compareLabel.textContent = 'Hold to View Original';
+      renderCurrentView();
+    };
+
+    els.btnCompareOriginal.addEventListener('mousedown', startCompare);
+    els.btnCompareOriginal.addEventListener('touchstart', startCompare, { passive: false });
+    window.addEventListener('mouseup', endCompare);
+    window.addEventListener('touchend', endCompare);
+
+    // Sidebar Tabs Switching
+    els.tabCleanup.addEventListener('click', () => {
+      els.tabCleanup.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-white text-indigo-600 shadow-xs transition cursor-pointer';
+      els.tabSummary.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+      els.panelCleanup.classList.remove('hidden');
+      els.panelSummary.classList.add('hidden');
+    });
+
+    els.tabSummary.addEventListener('click', () => {
+      els.tabSummary.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-white text-indigo-600 shadow-xs transition cursor-pointer';
+      els.tabCleanup.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+      els.panelSummary.classList.remove('hidden');
+      els.panelCleanup.classList.add('hidden');
+    });
+
+    // Enhancement Presets
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.preset;
+        if (preset === 'magic') {
+          Object.assign(state.settings, {
+            autoCrop: true, padding: 16, sensitivity: 2,
+            trimTop: 0, trimBottom: 0, trimLeft: 0, trimRight: 0,
+            brightness: 12, contrast: 22, whiten: 35, bwMode: false
+          });
+        } else if (preset === 'bw-scan') {
+          Object.assign(state.settings, {
+            autoCrop: true, padding: 14, sensitivity: 2,
+            trimTop: 0, trimBottom: 0, trimLeft: 0, trimRight: 0,
+            brightness: 15, contrast: 35, whiten: 50, bwMode: true
+          });
+        } else if (preset === 'original') {
+          Object.assign(state.settings, {
+            autoCrop: false, padding: 0, sensitivity: 2,
+            trimTop: 0, trimBottom: 0, trimLeft: 0, trimRight: 0,
+            brightness: 0, contrast: 0, whiten: 0, bwMode: false
+          });
+        }
+        syncControlValuesToUI();
+        scheduleRender();
+      });
+    });
+
+    els.btnResetEnhancements.addEventListener('click', () => {
+      Object.assign(state.settings, {
+        autoCrop: true, padding: 16, sensitivity: 2,
+        trimTop: 0, trimBottom: 0, trimLeft: 0, trimRight: 0,
+        brightness: 12, contrast: 22, whiten: 35, bwMode: false
+      });
+      syncControlValuesToUI();
+      scheduleRender();
+      showToast('Reset to Magic Clean defaults');
+    });
+
+    // Bind Individual Cleanup Sliders & Toggles
+    els.toggleAutoCrop.addEventListener('change', (e) => {
+      state.settings.autoCrop = e.target.checked;
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+
+    els.sliderPadding.addEventListener('input', (e) => {
+      state.settings.padding = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+
+    els.sliderSensitivity.addEventListener('input', (e) => {
+      state.settings.sensitivity = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+
+    els.sliderTrimTop.addEventListener('input', (e) => {
+      state.settings.trimTop = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+    els.sliderTrimBottom.addEventListener('input', (e) => {
+      state.settings.trimBottom = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+    els.sliderTrimLeft.addEventListener('input', (e) => {
+      state.settings.trimLeft = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+    els.sliderTrimRight.addEventListener('input', (e) => {
+      state.settings.trimRight = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+
+    els.sliderBrightness.addEventListener('input', (e) => {
+      state.settings.brightness = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+
+    els.sliderContrast.addEventListener('input', (e) => {
+      state.settings.contrast = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+
+    els.sliderWhiten.addEventListener('input', (e) => {
+      state.settings.whiten = parseInt(e.target.value, 10);
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+
+    els.toggleBwMode.addEventListener('change', (e) => {
+      state.settings.bwMode = e.target.checked;
+      syncControlValuesToUI();
+      scheduleRender();
+    });
+
+    // Summary Word Limit Sync (Slider <-> Input <-> Presets)
+    function updateWordLimit(val) {
+      const clamped = Math.max(15, Math.min(1500, parseInt(val, 10) || 120));
+      state.summary.wordLimit = clamped;
+      els.inputWordLimit.value = clamped;
+      els.sliderWordLimit.value = Math.min(600, clamped);
+
+      document.querySelectorAll('.word-preset-btn').forEach(btn => {
+        const w = parseInt(btn.dataset.words, 10);
+        if (w === clamped) {
+          btn.className = 'word-preset-btn py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer';
+        } else {
+          btn.className = 'word-preset-btn py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-700 transition cursor-pointer';
+        }
+      });
+    }
+
+    els.sliderWordLimit.addEventListener('input', (e) => updateWordLimit(e.target.value));
+    els.inputWordLimit.addEventListener('change', (e) => updateWordLimit(e.target.value));
+
+    document.querySelectorAll('.word-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => updateWordLimit(btn.dataset.words));
+    });
+
+    // Summary Format Selector
+    document.querySelectorAll('.format-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.summary.format = btn.dataset.format;
+        document.querySelectorAll('.format-btn').forEach(b => {
+          if (b === btn) {
+            b.className = 'format-btn py-2 px-2 rounded-xl border border-indigo-600 bg-indigo-50 text-indigo-700 text-xs font-semibold transition cursor-pointer';
+          } else {
+            b.className = 'format-btn py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer';
+          }
+        });
+      });
+    });
+
+    // Generate Summary Button
+    els.btnGenerateSummary.addEventListener('click', generateAISummary);
+
+    // Copy Summary Button (using execCommand fallback for reliable iframe support)
+    els.btnCopySummary.addEventListener('click', () => {
+      if (!state.summary.lastResult) return;
+      const helper = document.getElementById('clipboard-helper');
+      helper.value = state.summary.lastResult;
+      helper.select();
+      try {
+        document.execCommand('copy');
+        showToast('Summary copied to clipboard!', 'success');
+      } catch (err) {
+        showToast('Could not copy summary.', 'error');
+      }
+    });
+
+    // Responsive window resize handler for canvas sizing
+    window.addEventListener('resize', () => {
+      if (state.pdfDoc && state.viewMode === 'single') {
+        scheduleRender();
+      }
+    });
+
+    // Initialize UI slider labels
+    syncControlValuesToUI();
+  </script>
+</body>
+</html>
+```
